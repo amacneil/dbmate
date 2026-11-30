@@ -176,6 +176,11 @@ func (db *DB) Wait() error {
 
 // CreateAndMigrate creates the database (if necessary) and runs migrations
 func (db *DB) CreateAndMigrate() error {
+	migrations, err := db.readMigrationFiles()
+	if err != nil {
+		return err
+	}
+
 	drv, err := db.Driver()
 	if err != nil {
 		return err
@@ -191,8 +196,7 @@ func (db *DB) CreateAndMigrate() error {
 		}
 	}
 
-	// migrate
-	return db.Migrate()
+	return db.migrate(migrations)
 }
 
 // Create creates the current database
@@ -356,6 +360,14 @@ func (db *DB) openDatabaseForMigration(drv Driver) (*sql.DB, error) {
 
 // Migrate migrates database to the latest version
 func (db *DB) Migrate() error {
+	migrations, err := db.readMigrationFiles()
+	if err != nil {
+		return err
+	}
+	return db.migrate(migrations)
+}
+
+func (db *DB) migrate(migrations []Migration) error {
 	drv, err := db.Driver()
 	if err != nil {
 		return err
@@ -387,8 +399,7 @@ func (db *DB) Migrate() error {
 
 	// applied migrations must be read after the lock is acquired, otherwise an
 	// instance that waited for the lock would re-apply what the holder just did
-	migrations, err := db.findMigrations(drv, sqlDB)
-	if err != nil {
+	if err := markAppliedMigrations(drv, sqlDB, migrations); err != nil {
 		return err
 	}
 
@@ -526,6 +537,11 @@ func (db *DB) readMigrationsDir(dir string) ([]fs.DirEntry, error) {
 
 // FindMigrations lists all available migrations
 func (db *DB) FindMigrations() ([]Migration, error) {
+	migrations, err := db.readMigrationFiles()
+	if err != nil {
+		return nil, err
+	}
+
 	drv, err := db.Driver()
 	if err != nil {
 		return nil, err
@@ -537,7 +553,10 @@ func (db *DB) FindMigrations() ([]Migration, error) {
 	}
 	defer dbutil.CloseOrWarn(sqlDB)
 
-	return db.findMigrations(drv, sqlDB)
+	if err := markAppliedMigrations(drv, sqlDB, migrations); err != nil {
+		return nil, err
+	}
+	return migrations, nil
 }
 
 // checkLatestAppliedMigrationFile returns an error if the most recently applied
@@ -562,23 +581,26 @@ func checkLatestAppliedMigrationFile(drv Driver, sqlDB *sql.DB, latest *Migratio
 	return nil
 }
 
-// findMigrations lists all available migrations using an existing connection
-func (db *DB) findMigrations(drv Driver, sqlDB *sql.DB) ([]Migration, error) {
-	// find applied migrations
-	appliedMigrations := map[string]bool{}
-	migrationsTableExists, err := drv.MigrationsTableExists(sqlDB)
+// markAppliedMigrations reads the ledger through the caller's connection.
+func markAppliedMigrations(drv Driver, sqlDB *sql.DB, migrations []Migration) error {
+	exists, err := drv.MigrationsTableExists(sqlDB)
+	if err != nil || !exists {
+		return err
+	}
+	applied, err := drv.SelectMigrations(sqlDB, -1)
 	if err != nil {
-		return nil, err
+		return err
 	}
-
-	if migrationsTableExists {
-		appliedMigrations, err = drv.SelectMigrations(sqlDB, -1)
-		if err != nil {
-			return nil, err
-		}
+	for i := range migrations {
+		_, migrations[i].Applied = applied[migrations[i].Version]
 	}
+	return nil
+}
 
+// readMigrationFiles validates version uniqueness across all migration directories.
+func (db *DB) readMigrationFiles() ([]Migration, error) {
 	migrations := []Migration{}
+	pathsByVersion := map[string]string{}
 	for _, dir := range db.MigrationsDir {
 		// find filesystem migrations
 		files, err := db.readMigrationsDir(dir)
@@ -596,18 +618,19 @@ func (db *DB) findMigrations(drv Driver, sqlDB *sql.DB) ([]Migration, error) {
 				continue
 			}
 
-			migration := Migration{
-				Applied:  false,
-				FileName: matches[0],
-				FilePath: path.Join(dir, matches[0]),
-				FS:       db.FS,
-				Version:  matches[1],
+			version := matches[1]
+			filePath := path.Join(dir, file.Name())
+			if previous, exists := pathsByVersion[version]; exists {
+				return nil, fmt.Errorf("duplicate migration version %q in %q and %q", version, previous, filePath)
 			}
-			if ok := appliedMigrations[migration.Version]; ok {
-				migration.Applied = true
-			}
+			pathsByVersion[version] = filePath
 
-			migrations = append(migrations, migration)
+			migrations = append(migrations, Migration{
+				FileName: file.Name(),
+				FilePath: filePath,
+				FS:       db.FS,
+				Version:  version,
+			})
 		}
 	}
 
@@ -622,6 +645,11 @@ func (db *DB) findMigrations(drv Driver, sqlDB *sql.DB) ([]Migration, error) {
 
 // Rollback rolls back the most recent migration
 func (db *DB) Rollback() error {
+	migrations, err := db.readMigrationFiles()
+	if err != nil {
+		return err
+	}
+
 	drv, err := db.Driver()
 	if err != nil {
 		return err
@@ -641,8 +669,7 @@ func (db *DB) Rollback() error {
 
 	// find last applied migration
 	var latest *Migration
-	migrations, err := db.FindMigrations()
-	if err != nil {
+	if err := markAppliedMigrations(drv, sqlDB, migrations); err != nil {
 		return err
 	}
 
@@ -732,6 +759,11 @@ func (db *DB) Rollback() error {
 
 // Status shows the status of all migrations
 func (db *DB) Status(quiet bool) (int, error) {
+	results, err := db.readMigrationFiles()
+	if err != nil {
+		return -1, err
+	}
+
 	drv, err := db.Driver()
 	if err != nil {
 		return -1, err
@@ -743,8 +775,7 @@ func (db *DB) Status(quiet bool) (int, error) {
 	}
 	defer dbutil.CloseOrWarn(sqlDB)
 
-	results, err := db.findMigrations(drv, sqlDB)
-	if err != nil {
+	if err := markAppliedMigrations(drv, sqlDB, results); err != nil {
 		return -1, err
 	}
 

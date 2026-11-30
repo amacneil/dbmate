@@ -681,6 +681,33 @@ func TestFindMigrations(t *testing.T) {
 	})
 }
 
+func TestDuplicateMigrationVersionsFailBeforeOpeningDatabase(t *testing.T) {
+	database := filepath.Join(t.TempDir(), "duplicate.sqlite3")
+	db := dbmate.New(dbtest.MustParseURL(t, "sqlite:"+database))
+	db.MigrationsDir = []string{"one", "two"}
+	db.FS = fstest.MapFS{
+		"one/20260528_first.sql":  {},
+		"two/20260528_second.sql": {},
+	}
+	db.Strict = true
+
+	checkError := func(err error) {
+		t.Helper()
+		require.ErrorContains(t, err, `duplicate migration version "20260528"`)
+		require.ErrorContains(t, err, "one/20260528_first.sql")
+		require.ErrorContains(t, err, "two/20260528_second.sql")
+	}
+	checkError(db.CreateAndMigrate())
+	checkError(db.CreateAndMigrate()) // Retrying must fail without creating the database.
+	checkError(db.Migrate())
+	checkError(db.Rollback())
+	_, err := db.FindMigrations()
+	checkError(err)
+	_, err = db.Status(false)
+	checkError(err)
+	require.NoFileExists(t, database)
+}
+
 func TestFindMigrationsAbsolute(t *testing.T) {
 	t.Run("relative path", func(t *testing.T) {
 		db := newTestDB(t, sqliteTestURL(t))
