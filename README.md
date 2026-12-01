@@ -141,13 +141,17 @@ The following options are available with all commands. You must use command line
 - `--migrations-table "schema_migrations"` - database table to record migrations in. _(env: `DBMATE_MIGRATIONS_TABLE`)_
 - `--schema-file, -s "./db/schema.sql"` - a path to keep the schema.sql file. _(env: `DBMATE_SCHEMA_FILE`)_
 - `--no-dump-schema` - don't auto-update the schema.sql file on migrate/rollback _(env: `DBMATE_NO_DUMP_SCHEMA`)_
-- `--strict` - fail if migrations would be applied out of order, or (on `rollback`) if the most recently applied migration file is missing, or (on `status`) if any applied migration file is missing _(env: `DBMATE_STRICT`)_
 - `--wait` - wait for the db to become available before executing the subsequent command _(env: `DBMATE_WAIT`)_
 - `--wait-timeout 60s` - timeout for --wait flag _(env: `DBMATE_WAIT_TIMEOUT`)_
 - `--wait-interval 1s` - time to wait between connection attempts for --wait flag _(env: `DBMATE_WAIT_INTERVAL`)_
 - `--migration-lock` - hold a database lock while migrating so that concurrent dbmate instances wait for each other (PostgreSQL only) _(env: `DBMATE_MIGRATION_LOCK`)_
 - `--migration-lock-timeout 5m` - maximum time to wait for the migration lock, 0 to wait indefinitely _(env: `DBMATE_MIGRATION_LOCK_TIMEOUT`)_
 - `--migration-application-name` - record the migration version in application_name during execution (PostgreSQL only) _(env: `DBMATE_MIGRATION_APPLICATION_NAME`)_
+
+The following options belong to individual commands and go after the command name, for example `dbmate up --strict`:
+
+- `--strict` - fail if migrations would be applied out of order (on `up` and `migrate`), or (on `rollback`) if the most recently applied migration file is missing, or (on `status`) if any applied migration file is missing _(env: `DBMATE_STRICT`)_
+- `--verbose, -v` - print the result of each statement execution (on `up`, `migrate` and `rollback`) _(env: `DBMATE_VERBOSE`)_
 
 ## Usage
 
