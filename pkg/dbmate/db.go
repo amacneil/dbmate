@@ -621,7 +621,7 @@ func (db *DB) readMigrationFiles() ([]Migration, error) {
 			version := matches[1]
 			filePath := path.Join(dir, file.Name())
 			if previous, exists := pathsByVersion[version]; exists {
-				return nil, fmt.Errorf("duplicate migration version %q in %q and %q", version, previous, filePath)
+				return nil, fmt.Errorf("duplicate migration version `%s` in `%s` and `%s`", version, previous, filePath)
 			}
 			pathsByVersion[version] = filePath
 
