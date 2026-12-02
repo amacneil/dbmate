@@ -681,6 +681,60 @@ func TestFindMigrations(t *testing.T) {
 	})
 }
 
+func TestDuplicateMigrationVersionsFailBeforeOpeningDatabase(t *testing.T) {
+	tests := []struct {
+		name        string
+		dirs        []string
+		files       fstest.MapFS
+		strict      bool
+		expectedErr string
+	}{
+		{
+			name: "single directory",
+			dirs: []string{"db/migrations"},
+			files: fstest.MapFS{
+				"db/migrations/20260528_first.sql":  {},
+				"db/migrations/20260528_second.sql": {},
+			},
+			expectedErr: "duplicate migration version `20260528` in `db/migrations/20260528_first.sql` and `db/migrations/20260528_second.sql`",
+		},
+		{
+			name: "across directories",
+			dirs: []string{"one", "two"},
+			files: fstest.MapFS{
+				"one/20260528_first.sql":  {},
+				"two/20260528_second.sql": {},
+			},
+			strict:      true,
+			expectedErr: "duplicate migration version `20260528` in `one/20260528_first.sql` and `two/20260528_second.sql`",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			database := filepath.Join(t.TempDir(), "duplicate.sqlite3")
+			db := dbmate.New(dbtest.MustParseURL(t, "sqlite:"+database))
+			db.MigrationsDir = tc.dirs
+			db.FS = tc.files
+			db.Strict = tc.strict
+
+			checkError := func(err error) {
+				t.Helper()
+				require.EqualError(t, err, tc.expectedErr)
+			}
+			checkError(db.CreateAndMigrate())
+			checkError(db.CreateAndMigrate()) // Retrying must fail without creating the database.
+			checkError(db.Migrate())
+			checkError(db.Rollback())
+			_, err := db.FindMigrations()
+			checkError(err)
+			_, err = db.Status(false)
+			checkError(err)
+			require.NoFileExists(t, database)
+		})
+	}
+}
+
 func TestFindMigrationsAbsolute(t *testing.T) {
 	t.Run("relative path", func(t *testing.T) {
 		db := newTestDB(t, sqliteTestURL(t))
