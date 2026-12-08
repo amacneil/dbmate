@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/url"
 	"os"
 	"os/exec"
@@ -145,13 +146,19 @@ func connectionString(u *url.URL) string {
 		}
 	}
 
+	// an IPv6 host needs an explicit port: lib/pq brackets a portless one twice
+	if port == "" && strings.Contains(hostname, ":") {
+		port = os.Getenv("PGPORT")
+	}
+
 	// generate output URL
 	out, _ := url.Parse(u.String())
 	// force scheme back to postgres if there was another postgres-compatible scheme
 	out.Scheme = "postgres"
 	switch {
 	case hostname != "" && port != "":
-		out.Host = fmt.Sprintf("%s:%s", hostname, port)
+		// JoinHostPort restores the brackets Hostname() strips from IPv6 literals
+		out.Host = net.JoinHostPort(hostname, port)
 	case hostname != "":
 		out.Host = hostname
 	case useEnvHostname:
