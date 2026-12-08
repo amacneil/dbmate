@@ -366,7 +366,6 @@ func TestDumpSchemaArgsPrivileges(t *testing.T) {
 }
 
 func TestPostgresDumpSchema(t *testing.T) {
-
 	t.Run("opt in to dumping privileges", func(t *testing.T) {
 		drv := testPostgresDriver(t)
 		db := prepTestPostgresDB(t)
