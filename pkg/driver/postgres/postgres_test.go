@@ -349,7 +349,44 @@ func TestPostgresCreateDropDatabase(t *testing.T) {
 	}()
 }
 
+func TestDumpSchemaArgsPrivileges(t *testing.T) {
+	u, err := url.Parse("postgres://localhost/example")
+	require.NoError(t, err)
+	config := dbmate.DriverConfig{DatabaseURL: u}
+	version := &pgDumpVersion{major: 17, minor: 6}
+	defaultArgs := NewDriver(config).(*Driver).dumpSchemaArgs(version, "--schema=public")
+	require.Contains(t, defaultArgs, "--no-privileges")
+
+	config.DumpIncludePrivileges = true
+	withPrivileges := NewDriver(config).(*Driver).dumpSchemaArgs(version, "--schema=public")
+	require.NotContains(t, withPrivileges, "--no-privileges")
+	require.Contains(t, withPrivileges, "--no-owner")
+	require.Contains(t, withPrivileges, "--restrict-key=dbmate")
+	require.Contains(t, withPrivileges, "--schema=public")
+}
+
 func TestPostgresDumpSchema(t *testing.T) {
+
+	t.Run("opt in to dumping privileges", func(t *testing.T) {
+		drv := testPostgresDriver(t)
+		db := prepTestPostgresDB(t)
+		defer dbutil.MustClose(db)
+		require.NoError(t, drv.CreateMigrationsTable(db))
+
+		_, err := db.Exec("GRANT SELECT ON public.schema_migrations TO PUBLIC")
+		require.NoError(t, err)
+		const grant = "GRANT SELECT ON TABLE public.schema_migrations TO PUBLIC;"
+
+		schema, err := drv.DumpSchema(db)
+		require.NoError(t, err)
+		require.NotContains(t, string(schema), grant)
+
+		drv.dumpIncludePrivileges = true
+		schema, err = drv.DumpSchema(db)
+		require.NoError(t, err)
+		require.Contains(t, string(schema), grant)
+		require.NotContains(t, string(schema), "OWNER TO")
+	})
 	t.Run("default migrations table", func(t *testing.T) {
 		drv := testPostgresDriver(t)
 

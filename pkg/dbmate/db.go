@@ -41,6 +41,8 @@ var migrationFileRegexp = regexp.MustCompile(`^(\d+).*\.sql$`)
 type DB struct {
 	// AutoDumpSchema generates schema.sql after each action
 	AutoDumpSchema bool
+	// DumpIncludePrivileges includes access privileges in PostgreSQL schema dumps.
+	DumpIncludePrivileges bool
 	// DatabaseURL is the database connection string
 	DatabaseURL *url.URL
 	// DriverName used to force specific driver (overrides deriving from url scheme)
@@ -120,9 +122,10 @@ func (db *DB) Driver() (Driver, error) {
 	}
 
 	config := DriverConfig{
-		DatabaseURL:         db.DatabaseURL,
-		Log:                 db.Log,
-		MigrationsTableName: db.MigrationsTableName,
+		DatabaseURL:           db.DatabaseURL,
+		Log:                   db.Log,
+		MigrationsTableName:   db.MigrationsTableName,
+		DumpIncludePrivileges: db.DumpIncludePrivileges,
 	}
 	drv := driverFunc(config)
 

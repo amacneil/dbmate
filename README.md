@@ -142,6 +142,7 @@ The following options are available with all commands. You must use command line
 - `--migrations-table "schema_migrations"` - database table to record migrations in. _(env: `DBMATE_MIGRATIONS_TABLE`)_
 - `--schema-file, -s "./db/schema.sql"` - a path to keep the schema.sql file. _(env: `DBMATE_SCHEMA_FILE`)_
 - `--no-dump-schema` - don't auto-update the schema.sql file on migrate/rollback _(env: `DBMATE_NO_DUMP_SCHEMA`)_
+- `--dump-include-privileges` - include PostgreSQL privileges in manual and automatic schema dumps _(env: `DBMATE_DUMP_INCLUDE_PRIVILEGES`)_
 - `--wait` - wait for the db to become available before executing the subsequent command _(env: `DBMATE_WAIT`)_
 - `--wait-timeout 60s` - timeout for --wait flag _(env: `DBMATE_WAIT_TIMEOUT`)_
 - `--wait-interval 1s` - time to wait between connection attempts for --wait flag _(env: `DBMATE_WAIT_INTERVAL`)_
@@ -637,6 +638,8 @@ $ dbmate dump
 exec: "pg_dump": executable file not found in $PATH
 ```
 On Ubuntu or Debian systems, you can fix this by installing `postgresql-client`, `mysql-client`, or `sqlite3` respectively. Ensure that the package version you install is greater than or equal to the version running on your database server.
+
+Use `dbmate --dump-include-privileges dump` to include PostgreSQL grants and revocations in the schema file. Ownership is still omitted. Any roles referenced by these statements must exist when loading the dump.
 
 It is possible to pass additional arguments directly to mysqldump or pg_dump:
 ```sh

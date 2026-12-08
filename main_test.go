@@ -43,6 +43,27 @@ func TestGetDatabaseUrl(t *testing.T) {
 	require.Equal(t, "foo://example.org/three", u.String())
 }
 
+func TestConfigureDumpIncludePrivileges(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://localhost/example")
+	t.Setenv("DBMATE_DUMP_INCLUDE_PRIVILEGES", "")
+
+	app := NewApp()
+	flagset := flag.NewFlagSet(app.Name, flag.ContinueOnError)
+	for _, f := range app.Flags {
+		require.NoError(t, f.Apply(flagset))
+	}
+	ctx := cli.NewContext(app, flagset, nil)
+
+	db, err := configureDB(ctx)
+	require.NoError(t, err)
+	require.False(t, db.DumpIncludePrivileges)
+
+	require.NoError(t, ctx.Set("dump-include-privileges", "true"))
+	db, err = configureDB(ctx)
+	require.NoError(t, err)
+	require.True(t, db.DumpIncludePrivileges)
+}
+
 func TestRedactLogString(t *testing.T) {
 	examples := []struct {
 		in       string

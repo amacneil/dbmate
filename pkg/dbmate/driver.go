@@ -49,9 +49,10 @@ type DriverMigrationContext interface {
 
 // DriverConfig holds configuration passed to driver constructors
 type DriverConfig struct {
-	DatabaseURL         *url.URL
-	Log                 io.Writer
-	MigrationsTableName string
+	DatabaseURL           *url.URL
+	Log                   io.Writer
+	MigrationsTableName   string
+	DumpIncludePrivileges bool
 }
 
 // DriverFunc represents a driver constructor

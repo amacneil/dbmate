@@ -91,6 +91,11 @@ func NewApp() *cli.App {
 			Usage:   "don't update the schema file on migrate/rollback",
 		},
 		&cli.BoolFlag{
+			Name:    "dump-include-privileges",
+			EnvVars: []string{"DBMATE_DUMP_INCLUDE_PRIVILEGES"},
+			Usage:   "include privileges in schema dumps (PostgreSQL only)",
+		},
+		&cli.BoolFlag{
 			Name:    "wait",
 			EnvVars: []string{"DBMATE_WAIT"},
 			Usage:   "wait for the db to become available before executing the subsequent command",
@@ -349,6 +354,7 @@ func configureDB(c *cli.Context) (*dbmate.DB, error) {
 	db := dbmate.New(u)
 	db.DriverName = c.String("driver")
 	db.AutoDumpSchema = !c.Bool("no-dump-schema")
+	db.DumpIncludePrivileges = c.Bool("dump-include-privileges")
 	db.MigrationsDir = c.StringSlice("migrations-dir")
 	db.MigrationsTableName = c.String("migrations-table")
 	db.SchemaFile = c.String("schema-file")
