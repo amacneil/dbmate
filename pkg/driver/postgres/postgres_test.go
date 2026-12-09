@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"os"
 	"runtime"
 	"testing"
 	"time"
@@ -204,6 +205,9 @@ func TestConnectionString(t *testing.T) {
 		// redshift default port is 5439, not 5432
 		{"redshift://myhost/foo", "postgres://myhost:5439/foo"},
 		{"spanner-postgres://myhost/foo", "postgres://myhost:5432/foo"},
+		// IPv6 literals keep their brackets
+		{"postgres://bob:secret@[::1]:1234/foo", "postgres://bob:secret@[::1]:1234/foo"},
+		{"postgres://bob:secret@[2001:db8::1]/foo", "postgres://bob:secret@[2001:db8::1]:5432/foo"},
 	}
 
 	for _, c := range cases {
@@ -287,6 +291,46 @@ func TestConnectionStringUsesPostgresEnvironment(t *testing.T) {
 	require.ErrorIs(t, err, errDialStopped)
 	require.Equal(t, "tcp", dialer.network)
 	require.Equal(t, "database.internal:6543", dialer.address)
+}
+
+func TestConnectionStringIPv6Dial(t *testing.T) {
+	cases := []struct {
+		input    string
+		pgPort   string
+		expected string
+	}{
+		{input: "postgres://[::1]:1234/foo?sslmode=disable", expected: "[::1]:1234"},
+		{input: "postgres://[::1]/foo?sslmode=disable", expected: "[::1]:5432"},
+		{input: "postgres://[::1]/foo?sslmode=disable", pgPort: "6543", expected: "[::1]:6543"},
+	}
+
+	for _, c := range cases {
+		t.Run(c.expected, func(t *testing.T) {
+			t.Setenv("PGHOST", "")
+			t.Setenv("PGPORT", c.pgPort)
+			// lib/pq rejects variables that are set but empty
+			require.NoError(t, os.Unsetenv("PGHOST"))
+			if c.pgPort == "" {
+				require.NoError(t, os.Unsetenv("PGPORT"))
+			}
+
+			u, err := url.Parse(c.input)
+			require.NoError(t, err)
+
+			connector, err := pq.NewConnector(connectionString(u))
+			require.NoError(t, err)
+
+			dialer := &recordingDialer{}
+			connector.Dialer(dialer)
+			_, err = connector.Connect(t.Context())
+			require.ErrorIs(t, err, errDialStopped)
+			require.Equal(t, c.expected, dialer.address)
+
+			// pg_dump receives the same URL, so the brackets must be there too
+			args := connectionArgsForDump(u)
+			require.Contains(t, args[len(args)-1], "//"+c.expected+"/")
+		})
+	}
 }
 
 func TestConnectionArgsForDump(t *testing.T) {
