@@ -109,6 +109,21 @@ func TestLoadEnvFiles(t *testing.T) {
 		require.Equal(t, "one", os.Getenv("FIRST"))
 	})
 
+	for _, args := range [][]string{
+		{"--env-file=first.txt"},
+		{"-env-file", "first.txt"},
+		{"-env-file=first.txt"},
+	} {
+		t.Run("valid file with "+strings.Join(args, " "), func(t *testing.T) {
+			setup(t)
+
+			err := loadEnvFiles(args)
+			require.NoError(t, err)
+			require.Equal(t, 1, len(os.Environ()))
+			require.Equal(t, "one", os.Getenv("FIRST"))
+		})
+	}
+
 	t.Run("two valid files", func(t *testing.T) {
 		setup(t)
 

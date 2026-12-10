@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strings"
 
 	"github.com/joho/godotenv"
 	"github.com/urfave/cli/v2"
@@ -291,7 +292,17 @@ func loadEnvFiles(args []string) error {
 	var envFiles []string
 
 	for i := 0; i < len(args); i++ {
-		if args[i] == "--env-file" {
+		// match the cli parser, which also accepts -env-file and the =value form
+		arg := args[i]
+		if !strings.HasPrefix(arg, "--") {
+			arg = "-" + arg
+		}
+		if file, ok := strings.CutPrefix(arg, "--env-file="); ok {
+			envFiles = append(envFiles, file)
+			continue
+		}
+
+		if arg == "--env-file" {
 			if i+1 >= len(args) {
 				// returning nil here, even though it's an error
 				// because we want the caller to proceed anyway,
