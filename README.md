@@ -142,6 +142,7 @@ The following options are available with all commands. You must use command line
 - `--migrations-table "schema_migrations"` - database table to record migrations in. _(env: `DBMATE_MIGRATIONS_TABLE`)_
 - `--schema-file, -s "./db/schema.sql"` - a path to keep the schema.sql file. _(env: `DBMATE_SCHEMA_FILE`)_
 - `--no-dump-schema` - don't auto-update the schema.sql file on migrate/rollback _(env: `DBMATE_NO_DUMP_SCHEMA`)_
+- `--dump-include-privileges` - include PostgreSQL privileges in manual and automatic schema dumps _(env: `DBMATE_DUMP_INCLUDE_PRIVILEGES`)_
 - `--wait` - wait for the db to become available before executing the subsequent command _(env: `DBMATE_WAIT`)_
 - `--wait-timeout 60s` - timeout for --wait flag _(env: `DBMATE_WAIT_TIMEOUT`)_
 - `--wait-interval 1s` - time to wait between connection attempts for --wait flag _(env: `DBMATE_WAIT_INTERVAL`)_
@@ -170,6 +171,7 @@ Most dbmate settings can be configured with environment variables in addition to
 | Migrations table | `DBMATE_MIGRATIONS_TABLE` | Corresponds to `--migrations-table`. |
 | Schema file | `DBMATE_SCHEMA_FILE` | Corresponds to `--schema-file` / `-s`. |
 | Disable schema dump | `DBMATE_NO_DUMP_SCHEMA` | Corresponds to `--no-dump-schema`. |
+| Include PostgreSQL privileges in schema dumps | `DBMATE_DUMP_INCLUDE_PRIVILEGES` | Corresponds to `--dump-include-privileges`. |
 | Wait for database | `DBMATE_WAIT` | Corresponds to `--wait`. |
 | Wait timeout | `DBMATE_WAIT_TIMEOUT` | Corresponds to `--wait-timeout`. |
 | Wait interval | `DBMATE_WAIT_INTERVAL` | Corresponds to `--wait-interval`. |
@@ -637,6 +639,10 @@ $ dbmate dump
 exec: "pg_dump": executable file not found in $PATH
 ```
 On Ubuntu or Debian systems, you can fix this by installing `postgresql-client`, `mysql-client`, or `sqlite3` respectively. Ensure that the package version you install is greater than or equal to the version running on your database server.
+
+Use `dbmate --dump-include-privileges dump` to include PostgreSQL grants and revocations in the schema file. Object ownership is still omitted, but `ALTER DEFAULT PRIVILEGES FOR ROLE <role>` names the role whose defaults are being changed. The resulting schema file can differ between environments where migrations run as different roles.
+
+Create all roles referenced in the dump before running `dbmate load`, including in CI or test databases. If a referenced role is missing, `dbmate load` fails and none of the schema changes from the dump are applied.
 
 It is possible to pass additional arguments directly to mysqldump or pg_dump:
 ```sh

@@ -81,17 +81,19 @@ func init() {
 
 // Driver provides top level database functions
 type Driver struct {
-	migrationsTableName string
-	databaseURL         *url.URL
-	log                 io.Writer
+	dumpIncludePrivileges bool
+	migrationsTableName   string
+	databaseURL           *url.URL
+	log                   io.Writer
 }
 
 // NewDriver initializes the driver
 func NewDriver(config dbmate.DriverConfig) dbmate.Driver {
 	return &Driver{
-		migrationsTableName: config.MigrationsTableName,
-		databaseURL:         config.DatabaseURL,
-		log:                 config.Log,
+		dumpIncludePrivileges: config.DumpIncludePrivileges,
+		migrationsTableName:   config.MigrationsTableName,
+		databaseURL:           config.DatabaseURL,
+		log:                   config.Log,
 	}
 }
 
@@ -285,21 +287,26 @@ func (drv *Driver) schemaMigrationsDump(db *sql.DB) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// DumpSchema returns the current database schema
-func (drv *Driver) DumpSchema(db *sql.DB, extraArgs ...string) ([]byte, error) {
-	// load schema
-	args := []string{"--format=plain", "--encoding=UTF8", "--schema-only",
-		"--no-privileges", "--no-owner"}
+func (drv *Driver) dumpSchemaArgs(version *pgDumpVersion, extraArgs ...string) []string {
+	args := []string{"--format=plain", "--encoding=UTF8", "--schema-only"}
+	if !drv.dumpIncludePrivileges {
+		args = append(args, "--no-privileges")
+	}
+	args = append(args, "--no-owner")
 
 	// PostgreSQL 15.14+/16.10+/17.6+ adds \restrict/\unrestrict commands to pg_dump output with a random key
 	// by default, making the output non-deterministic. Use a fixed key for reproducible output.
 	// See: https://github.com/amacneil/dbmate/issues/678
-	if version := getPgDumpVersion(); version.supportsRestrictKey() {
+	if version.supportsRestrictKey() {
 		args = append(args, "--restrict-key=dbmate")
 	}
 
-	args = append(args, connectionArgsForDump(drv.databaseURL, extraArgs...)...)
-	schema, err := dbutil.RunCommand("pg_dump", args...)
+	return append(args, connectionArgsForDump(drv.databaseURL, extraArgs...)...)
+}
+
+// DumpSchema returns the current database schema
+func (drv *Driver) DumpSchema(db *sql.DB, extraArgs ...string) ([]byte, error) {
+	schema, err := dbutil.RunCommand("pg_dump", drv.dumpSchemaArgs(getPgDumpVersion(), extraArgs...)...)
 	if err != nil {
 		return nil, err
 	}
