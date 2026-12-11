@@ -100,16 +100,8 @@ func TestLoadEnvFiles(t *testing.T) {
 		require.Equal(t, "default", os.Getenv("TEST_DOTENV"))
 	})
 
-	t.Run("valid file", func(t *testing.T) {
-		setup(t)
-
-		err := loadEnvFiles([]string{"--env-file", "first.txt"})
-		require.NoError(t, err)
-		require.Equal(t, 1, len(os.Environ()))
-		require.Equal(t, "one", os.Getenv("FIRST"))
-	})
-
 	for _, args := range [][]string{
+		{"--env-file", "first.txt"},
 		{"--env-file=first.txt"},
 		{"-env-file", "first.txt"},
 		{"-env-file=first.txt"},
