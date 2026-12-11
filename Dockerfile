@@ -27,7 +27,7 @@ COPY . /src/
 RUN make build
 
 # runtime stage
-FROM alpine:3.24.4 as runtime
+FROM alpine:3.25.0 as runtime
 RUN apk add --no-cache \
   mariadb-client \
   mariadb-connector-c \
