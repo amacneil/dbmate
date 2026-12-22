@@ -67,6 +67,11 @@ func normalizeSQLiteURL(u *url.URL) *url.URL {
 		raw = raw[1:]
 	}
 
+	// Strip a leading slash before a Windows drive path: /C:/foo -> C:/foo
+	if len(raw) > 1 && raw[0] == '/' && filepath.IsAbs(raw[1:]) {
+		raw = raw[1:]
+	}
+
 	if filepath.IsAbs(raw) {
 		// Absolute: use Path so .String() produces sqlite:///abs/path
 		out.Path = filepath.ToSlash(raw)
