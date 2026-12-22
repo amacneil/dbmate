@@ -857,6 +857,39 @@ func TestFindMigrationsFSMultipleDirs(t *testing.T) {
 	require.Equal(t, "db/migrations_c/006_test_migration_c.sql", actual[5].FilePath)
 }
 
+func TestMigrationOrderWithPrefixVersions(t *testing.T) {
+	testEachURL(t, func(t *testing.T, u *url.URL) {
+		db := newTestDB(t, u)
+		db.FS = fstest.MapFS{
+			"db/migrations/001_create_parent.sql": {
+				Data: []byte("-- migrate:up\nCREATE TABLE prefix_parent (id INT PRIMARY KEY);\n-- migrate:down\nDROP TABLE prefix_parent;\n"),
+			},
+			"db/migrations/0010_create_child.sql": {
+				Data: []byte("-- migrate:up\nCREATE TABLE prefix_child (id INT PRIMARY KEY REFERENCES prefix_parent(id));\n-- migrate:down\nDROP TABLE prefix_child;\n"),
+			},
+		}
+
+		require.NoError(t, db.Drop())
+		require.NoError(t, db.Create())
+
+		found, err := db.FindMigrations()
+		require.NoError(t, err)
+		require.Len(t, found, 2)
+		require.Equal(t, "001", found[0].Version)
+		require.Equal(t, "0010", found[1].Version)
+
+		require.NoError(t, db.Migrate())
+
+		db.Strict = true
+		require.NoError(t, db.Rollback())
+
+		remaining, err := db.FindMigrations()
+		require.NoError(t, err)
+		require.True(t, remaining[0].Applied)
+		require.False(t, remaining[1].Applied)
+	})
+}
+
 func TestMigrateWithLock(t *testing.T) {
 	db := newTestDB(t, postgresTestURL(t))
 	db.UseMigrationLock = true

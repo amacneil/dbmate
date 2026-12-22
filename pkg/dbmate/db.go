@@ -639,7 +639,7 @@ func (db *DB) readMigrationFiles() ([]Migration, error) {
 
 	sort.Slice(
 		migrations, func(i, j int) bool {
-			return migrations[i].FileName < migrations[j].FileName
+			return migrations[i].Version < migrations[j].Version
 		},
 	)
 
