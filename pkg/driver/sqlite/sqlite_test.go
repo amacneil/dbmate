@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/amacneil/dbmate/v2/pkg/dbmate"
@@ -117,6 +118,52 @@ func TestConnectionString(t *testing.T) {
 			require.Equal(t, tt.want, ConnectionString(u))
 		})
 	}
+}
+
+func TestWindowsDriveLetterURLWithLeadingSlash(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows drive-letter paths apply only on Windows")
+	}
+
+	tempDir := t.TempDir()
+	dbPath := filepath.ToSlash(filepath.Join(tempDir, "with space.sqlite3"))
+	escapedPath := strings.ReplaceAll(dbPath, " ", "%20")
+
+	cases := []struct {
+		name     string
+		rawURL   string
+		wantPath string
+		wantConn string
+	}{
+		{"single slash", "sqlite:/" + dbPath, dbPath, dbPath},
+		{"two slashes", "sqlite://" + dbPath, dbPath, dbPath},
+		{"three slashes", "sqlite:///" + dbPath, dbPath, dbPath},
+		{"four slashes", "sqlite:////" + dbPath, dbPath, dbPath},
+		{"three slashes with query", "sqlite:///" + dbPath + "?cache=shared", dbPath, dbPath + "?cache=shared"},
+		{"three slashes percent encoded", "sqlite:///" + escapedPath, dbPath, dbPath},
+		{"three slashes with backslashes", "sqlite:///" + filepath.Join(tempDir, "with space.sqlite3"), dbPath, dbPath},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			u := dbtest.MustParseURL(t, c.rawURL)
+			require.Equal(t, c.wantPath, filePathFromURL(u))
+			require.Equal(t, c.wantConn, ConnectionString(u))
+		})
+	}
+
+	t.Run("create exists drop lifecycle", func(t *testing.T) {
+		u := dbtest.MustParseURL(t, "sqlite:///"+dbPath)
+		drv, err := dbmate.New(u).Driver()
+		require.NoError(t, err)
+
+		require.NoError(t, drv.CreateDatabase())
+		exists, err := drv.DatabaseExists()
+		require.NoError(t, err)
+		require.True(t, exists)
+		require.NoError(t, drv.DropDatabase())
+		require.NoFileExists(t, dbPath)
+	})
 }
 
 func TestSQLiteCreateDropDatabase(t *testing.T) {
