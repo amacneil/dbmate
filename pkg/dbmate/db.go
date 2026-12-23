@@ -139,6 +139,10 @@ func (db *DB) Driver() (Driver, error) {
 }
 
 func (db *DB) wait(drv Driver) error {
+	// measure elapsed time, since a connection attempt can take much longer than
+	// the wait interval to fail
+	start := time.Now()
+
 	// attempt connection to database server
 	err := drv.Ping()
 	if err == nil {
@@ -147,7 +151,7 @@ func (db *DB) wait(drv Driver) error {
 	}
 
 	fmt.Fprint(db.Log, "Waiting for database")
-	for i := 0 * time.Second; i < db.WaitTimeout; i += db.WaitInterval {
+	for time.Since(start) < db.WaitTimeout {
 		fmt.Fprint(db.Log, ".")
 		time.Sleep(db.WaitInterval)
 
