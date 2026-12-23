@@ -142,6 +142,35 @@ func TestWait(t *testing.T) {
 	})
 }
 
+// unreachableDriver takes a while to fail every connection attempt, like a host
+// that drops packets
+type unreachableDriver struct {
+	dbmate.Driver
+	pings *int
+}
+
+func (d unreachableDriver) Ping() error {
+	*d.pings++
+	time.Sleep(50 * time.Millisecond)
+	return errors.New("i/o timeout")
+}
+
+func TestWaitTimeoutIncludesConnectTime(t *testing.T) {
+	pings := 0
+	dbmate.RegisterDriver(func(dbmate.DriverConfig) dbmate.Driver {
+		return unreachableDriver{pings: &pings}
+	}, "unreachable")
+
+	db := dbmate.New(dbtest.MustParseURL(t, "unreachable:"))
+	db.WaitInterval = time.Millisecond
+	db.WaitTimeout = 10 * time.Millisecond
+
+	err := db.Wait()
+	require.ErrorIs(t, err, dbmate.ErrCantConnect)
+	// the first attempt alone uses up the timeout, so there is no retry
+	require.Equal(t, 1, pings)
+}
+
 func TestDumpSchema(t *testing.T) {
 	db := newTestDB(t, sqliteTestURL(t))
 
