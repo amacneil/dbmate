@@ -227,6 +227,12 @@ func (drv *Driver) schemaDump(db *sql.DB, buf *bytes.Buffer) error {
 	sort.Strings(tables)
 
 	for _, table := range tables {
+		// skip the hidden tables which store materialized view data, since
+		// ClickHouse creates them automatically along with the view
+		if strings.HasPrefix(table, ".inner_id.") || strings.HasPrefix(table, ".inner.") {
+			continue
+		}
+
 		var clause string
 		err = db.QueryRow("show create table " + drv.quoteIdentifier(table)).Scan(&clause)
 		if err != nil {

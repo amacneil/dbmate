@@ -174,6 +174,30 @@ func TestClickHouseDumpSchema(t *testing.T) {
 	require.EqualError(t, err, "code: 81, message: Database fakedb doesn't exist")
 }
 
+func TestClickHouseDumpSchema_MaterializedView(t *testing.T) {
+	drv := testClickHouseDriver(t)
+
+	// prepare database
+	db := prepTestClickHouseDB(t, drv)
+	defer dbutil.MustClose(db)
+	err := drv.CreateMigrationsTable(db)
+	require.NoError(t, err)
+
+	// without a TO clause, ClickHouse stores the view data in a hidden inner table
+	_, err = db.Exec("create table events (id UInt64) engine = MergeTree order by id")
+	require.NoError(t, err)
+	_, err = db.Exec("create materialized view events_mv engine = MergeTree order by id " +
+		"as select id from events")
+	require.NoError(t, err)
+
+	// DumpSchema should include the view, but not its inner table
+	schema, err := drv.DumpSchema(db)
+	require.NoError(t, err)
+	require.Contains(t, string(schema), "CREATE TABLE "+drv.databaseName()+".events\n")
+	require.Contains(t, string(schema), "CREATE MATERIALIZED VIEW "+drv.databaseName()+".events_mv\n")
+	require.NotContains(t, string(schema), ".inner")
+}
+
 func TestClickHouseDatabaseExists(t *testing.T) {
 	drv := testClickHouseDriver(t)
 
