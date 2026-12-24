@@ -1250,6 +1250,31 @@ func TestMigrateQueryErrorMessage(t *testing.T) {
 	})
 }
 
+func TestMigrateErrorWhenRollbackFails(t *testing.T) {
+	db := newTestDB(t, sqliteTestURL(t))
+
+	err := db.Drop()
+	require.NoError(t, err)
+	err = db.Create()
+	require.NoError(t, err)
+
+	// "or rollback" ends the transaction, so dbmate's own rollback fails
+	db.FS = fstest.MapFS{
+		"db/migrations/001_insert_or_rollback.sql": {
+			Data: []byte(`-- migrate:up
+create table t (id integer unique);
+insert into t (id) values (1);
+insert or rollback into t (id) values (1);
+-- migrate:down
+`),
+		},
+	}
+
+	err = db.Migrate()
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "UNIQUE constraint failed: t.id")
+}
+
 func TestMigrationContents(t *testing.T) {
 	// ensure Windows CR/LF line endings in migration files work
 	testEachURL(t, func(t *testing.T, u *url.URL) {

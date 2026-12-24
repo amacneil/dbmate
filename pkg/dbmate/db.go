@@ -337,10 +337,9 @@ func doTransaction(sqlDB *sql.DB, txFunc func(dbutil.Transaction) error) error {
 	}
 
 	if err := txFunc(tx); err != nil {
-		if err1 := tx.Rollback(); err1 != nil {
-			return err1
-		}
-
+		// rollback also fails if the database already ended the transaction or
+		// dropped the connection, so don't let it hide the original error
+		_ = tx.Rollback()
 		return err
 	}
 
