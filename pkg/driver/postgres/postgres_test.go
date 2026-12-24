@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -329,6 +330,49 @@ func TestConnectionStringIPv6Dial(t *testing.T) {
 			// pg_dump receives the same URL, so the brackets must be there too
 			args := connectionArgsForDump(u)
 			require.Contains(t, args[len(args)-1], "//"+c.expected+"/")
+		})
+	}
+}
+
+func TestOpenPostgresDBUsesPostgresEnvironment(t *testing.T) {
+	for _, rawURL := range []string{
+		"postgres:///myapp?sslmode=disable",
+		"postgres://bob:secret@/myapp?sslmode=disable",
+		"postgres://bob:secret@/myapp?sslmode=disable&host=127.0.0.1",
+	} {
+		t.Run(rawURL, func(t *testing.T) {
+			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			require.NoError(t, err)
+			defer dbutil.MustClose(listener)
+
+			host, port, err := net.SplitHostPort(listener.Addr().String())
+			require.NoError(t, err)
+			t.Setenv("PGHOST", host)
+			t.Setenv("PGPORT", port)
+
+			// accept one connection, and hang up
+			connected := make(chan struct{})
+			go func() {
+				if conn, err := listener.Accept(); err == nil {
+					close(connected)
+					_ = conn.Close()
+				}
+			}()
+
+			drv := &Driver{databaseURL: dbtest.MustParseURL(t, rawURL)}
+			db, err := drv.openPostgresDB()
+			require.NoError(t, err)
+			defer dbutil.MustClose(db)
+
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			pingErr := db.PingContext(ctx)
+
+			select {
+			case <-connected:
+			default:
+				t.Errorf("did not connect to PGHOST and PGPORT: %v", pingErr)
+			}
 		})
 	}
 }
