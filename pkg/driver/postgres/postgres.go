@@ -221,7 +221,9 @@ func (drv *Driver) openPostgresDB() (*sql.DB, error) {
 
 	// connect to postgres database, unless this is a Redshift connection
 	if drv.databaseURL.Scheme != "redshift" {
-		postgresURL.Path = "postgres"
+		// the leading slash matters if the host comes from PGHOST: without a host,
+		// a relative path would end up in the place of the host
+		postgresURL.Path = "/postgres"
 	}
 
 	return sql.Open("postgres", postgresURL.String())
