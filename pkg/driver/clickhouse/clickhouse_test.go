@@ -55,6 +55,9 @@ func TestConnectionString(t *testing.T) {
 		// username & password parameter
 		{"clickhouse://myhost/mydb?username=abc&password=123", "clickhouse://abc:123@myhost:9000/mydb"},
 		{"clickhouse://aaa:111@myhost/mydb?username=bbb&password=222", "clickhouse://bbb:222@myhost:9000/mydb"},
+		// password parameter without username
+		{"clickhouse://myhost/mydb?password=123", "clickhouse://:123@myhost:9000/mydb"},
+		{"clickhouse://:111@myhost/mydb?password=222", "clickhouse://:222@myhost:9000/mydb"},
 		// custom parameters
 		{"clickhouse://myhost/mydb?dial_timeout=200ms", "clickhouse://myhost:9000/mydb?dial_timeout=200ms"},
 

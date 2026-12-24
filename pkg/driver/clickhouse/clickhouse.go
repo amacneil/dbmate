@@ -75,7 +75,7 @@ func connectionString(initialURL *url.URL) string {
 		query.Del("password")
 	}
 
-	if username != "" {
+	if username != "" || password != "" {
 		if password == "" {
 			u.User = url.User(username)
 		} else {
