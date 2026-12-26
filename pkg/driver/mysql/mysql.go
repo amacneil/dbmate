@@ -319,10 +319,14 @@ func (drv *Driver) DumpSchema(db *sql.DB, extraArgs ...string) ([]byte, error) {
 	return trimAutoincrementValues(schema), nil
 }
 
-// trimAutoincrementValues removes AUTO_INCREMENT values from MySQL schema dumps
+// autoIncrementRegExp matches the options line that ends a CREATE TABLE statement. It also
+// matches whole trigger and routine definitions, so that the code inside them is skipped.
+var autoIncrementRegExp = regexp.MustCompile(
+	`(?ms)(^DELIMITER ;;$.*?^DELIMITER ;$|^\)[^\n]*? ENGINE=\w+)( AUTO_INCREMENT=[0-9]+)?`)
+
+// trimAutoincrementValues removes the AUTO_INCREMENT table option from MySQL schema dumps
 func trimAutoincrementValues(data []byte) []byte {
-	aiPattern := regexp.MustCompile(" AUTO_INCREMENT=[0-9]*")
-	return aiPattern.ReplaceAll(data, []byte(""))
+	return autoIncrementRegExp.ReplaceAll(data, []byte("$1"))
 }
 
 // DatabaseExists determines whether the database exists
