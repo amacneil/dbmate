@@ -347,15 +347,14 @@ func (drv *Driver) DatabaseExists() (bool, error) {
 
 // MigrationsTableExists checks if the schema_migrations table exists
 func (drv *Driver) MigrationsTableExists(db *sql.DB) (bool, error) {
-	match := ""
-	err := db.QueryRow(fmt.Sprintf("show tables like '%s'",
-		drv.migrationsTableName)).
-		Scan(&match)
+	exists := false
+	err := db.QueryRow("select true from information_schema.tables "+
+		"where table_schema = database() and table_name = ?", drv.migrationsTableName).Scan(&exists)
 	if err == sql.ErrNoRows {
 		return false, nil
 	}
 
-	return match != "", err
+	return exists, err
 }
 
 // CreateMigrationsTable creates the schema_migrations table

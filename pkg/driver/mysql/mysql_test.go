@@ -368,6 +368,31 @@ func TestMySQLDatabaseExists_Error(t *testing.T) {
 	require.Equal(t, false, exists)
 }
 
+func TestMySQLMigrationsTableExists(t *testing.T) {
+	for _, name := range []string{"schema_migrations", "schema%migrations"} {
+		t.Run(name, func(t *testing.T) {
+			drv := testMySQLDriver(t)
+			drv.migrationsTableName = name
+
+			db := prepTestMySQLDB(t)
+			defer dbutil.MustClose(db)
+
+			// This table matches both names as LIKE patterns.
+			_, err := db.Exec("create table schemaXmigrations (id int)")
+			require.NoError(t, err)
+
+			exists, err := drv.MigrationsTableExists(db)
+			require.NoError(t, err)
+			require.False(t, exists)
+
+			require.NoError(t, drv.CreateMigrationsTable(db))
+			exists, err = drv.MigrationsTableExists(db)
+			require.NoError(t, err)
+			require.True(t, exists)
+		})
+	}
+}
+
 func TestMySQLCreateMigrationsTable(t *testing.T) {
 	drv := testMySQLDriver(t)
 	drv.migrationsTableName = "test_migrations"
