@@ -336,6 +336,40 @@ func TestMySQLDumpSchemaContainsNoAutoIncrement(t *testing.T) {
 	require.NotContains(t, string(schema), "AUTO_INCREMENT=")
 }
 
+func TestMySQLDumpSchemaKeepsOtherAutoIncrement(t *testing.T) {
+	drv := testMySQLDriver(t)
+
+	db := prepTestMySQLDB(t)
+	defer dbutil.MustClose(db)
+	err := drv.CreateMigrationsTable(db)
+	require.NoError(t, err)
+
+	_, err = db.Exec(`create table foo_table (
+		id int not null primary key auto_increment,
+		note varchar(50) default 'a AUTO_INCREMENT=1 b'
+	) auto_increment=77 comment='from AUTO_INCREMENT=2'`)
+	require.NoError(t, err)
+
+	_, err = db.Exec(`create procedure reset_foo()
+begin
+create temporary table tmp_foo (
+  id int primary key auto_increment
+) ENGINE=InnoDB AUTO_INCREMENT=3;
+alter table foo_table AUTO_INCREMENT=4;
+end`)
+	require.NoError(t, err)
+
+	schema, err := drv.DumpSchema(db)
+	require.NoError(t, err)
+
+	// only the current value of the table is removed
+	require.NotContains(t, string(schema), "AUTO_INCREMENT=77")
+	require.Contains(t, string(schema), "DEFAULT 'a AUTO_INCREMENT=1 b'")
+	require.Contains(t, string(schema), "COMMENT='from AUTO_INCREMENT=2'")
+	require.Contains(t, string(schema), ") ENGINE=InnoDB AUTO_INCREMENT=3;")
+	require.Contains(t, string(schema), "alter table foo_table AUTO_INCREMENT=4;")
+}
+
 func TestMySQLDatabaseExists(t *testing.T) {
 	drv := testMySQLDriver(t)
 
