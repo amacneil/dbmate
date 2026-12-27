@@ -237,6 +237,13 @@ func TestMySQLDumpArgs(t *testing.T) {
 		// mysql://alice:pw@bob:5678/mydb?socket=/var/run/mysqld/mysqld.sock
 		{"MySQL 5.7.44", "mysqldump", "mysqldump  Ver 10.13 Distrib 5.7.44, for Linux (x86_64)", "mysql://alice:pw@bob:5678/mydb?socket=/var/run/mysqld/mysqld.sock", []string{"--opt", "--routines", "--no-data", "--skip-dump-date", "--skip-add-drop-table", "--ssl=false", "--socket=/var/run/mysqld/mysqld.sock", "--user=alice", "--password=pw", "mydb"}},
 		{"MySQL 8.4.7", "mysqldump", "mysqldump  Ver 8.4.7 for Linux on x86_64 (MySQL Community Server - GPL)", "mysql://alice:pw@bob:5678/mydb?socket=/var/run/mysqld/mysqld.sock", []string{"--opt", "--routines", "--no-data", "--skip-dump-date", "--skip-add-drop-table", "--ssl-mode=DISABLED", "--socket=/var/run/mysqld/mysqld.sock", "--user=alice", "--password=pw", "mydb"}},
+
+		// localhost and empty host force TCP when no socket is specified
+		{"MySQL 8.4.7", "mysqldump", "mysqldump  Ver 8.4.7 for Linux on x86_64 (MySQL Community Server - GPL)", "mysql://root:root@localhost/mydb", []string{"--opt", "--routines", "--no-data", "--skip-dump-date", "--skip-add-drop-table", "--ssl-mode=DISABLED", "--protocol=tcp", "--host=localhost", "--user=root", "--password=root", "mydb"}},
+		{"MySQL 8.4.7", "mysqldump", "mysqldump  Ver 8.4.7 for Linux on x86_64 (MySQL Community Server - GPL)", "mysql://root:root@localhost:3307/mydb", []string{"--opt", "--routines", "--no-data", "--skip-dump-date", "--skip-add-drop-table", "--ssl-mode=DISABLED", "--protocol=tcp", "--host=localhost", "--port=3307", "--user=root", "--password=root", "mydb"}},
+		{"MariaDB 11.8.5", "mariadb-dump", "mariadb-dump from 11.8.5-MariaDB, client 10.19 for debian-linux-gnu (x86_64)", "mysql://root:root@LOCALHOST/mydb", []string{"--opt", "--routines", "--no-data", "--skip-dump-date", "--skip-add-drop-table", "--ssl=false", "--protocol=tcp", "--host=LOCALHOST", "--user=root", "--password=root", "mydb"}},
+		{"MySQL 8.4.7", "mysqldump", "mysqldump  Ver 8.4.7 for Linux on x86_64 (MySQL Community Server - GPL)", "mysql:///mydb", []string{"--opt", "--routines", "--no-data", "--skip-dump-date", "--skip-add-drop-table", "--ssl-mode=DISABLED", "--protocol=tcp", "mydb"}},
+		{"MySQL 8.4.7", "mysqldump", "mysqldump  Ver 8.4.7 for Linux on x86_64 (MySQL Community Server - GPL)", "mysql://root:root@localhost/mydb?socket=/var/run/mysqld/mysqld.sock", []string{"--opt", "--routines", "--no-data", "--skip-dump-date", "--skip-add-drop-table", "--ssl-mode=DISABLED", "--socket=/var/run/mysqld/mysqld.sock", "--user=root", "--password=root", "mydb"}},
 	}
 
 	for _, c := range cases {
