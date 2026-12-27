@@ -250,7 +250,11 @@ func (drv *Driver) mysqldumpArgs(ver *mysqldumpVersion, userArgs ...string) []st
 	if socket != "" {
 		args = append(args, "--socket="+socket)
 	} else {
-		if hostname := drv.databaseURL.Hostname(); hostname != "" {
+		hostname := drv.databaseURL.Hostname()
+		if hostname == "" || strings.EqualFold(hostname, "localhost") {
+			args = append(args, "--protocol=tcp")
+		}
+		if hostname != "" {
 			args = append(args, "--host="+hostname)
 		}
 		if port := drv.databaseURL.Port(); port != "" {
