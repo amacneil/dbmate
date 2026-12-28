@@ -735,6 +735,78 @@ func TestDuplicateMigrationVersionsFailBeforeOpeningDatabase(t *testing.T) {
 	}
 }
 
+func TestNewMigrationVersionAlreadyUsed(t *testing.T) {
+	// The version is the timestamp in seconds, so a migration created within the
+	// same second as another one would get the same version. Use the next few
+	// seconds too, so that the test does not depend on when the clock ticks.
+	usedVersions := func() []string {
+		now := time.Now().UTC()
+		versions := []string{}
+		for i := range 3 {
+			versions = append(versions, now.Add(time.Duration(i)*time.Second).Format("20060102150405"))
+		}
+		return versions
+	}
+
+	t.Run("in the same directory", func(t *testing.T) {
+		dir := t.TempDir()
+		for _, version := range usedVersions() {
+			require.NoError(t, os.WriteFile(filepath.Join(dir, version+"_first.sql"), nil, 0o644))
+		}
+
+		db := dbmate.New(nil)
+		db.Log = &bytes.Buffer{}
+		db.MigrationsDir = []string{dir}
+
+		err := db.NewMigration("second")
+		require.ErrorIs(t, err, dbmate.ErrMigrationAlreadyExist)
+		require.Contains(t, err.Error(), "_first.sql")
+
+		files, err := os.ReadDir(dir)
+		require.NoError(t, err)
+		require.Len(t, files, 3)
+	})
+
+	t.Run("in another migrations directory", func(t *testing.T) {
+		dir, otherDir := t.TempDir(), t.TempDir()
+		for _, version := range usedVersions() {
+			require.NoError(t, os.WriteFile(filepath.Join(otherDir, version+"_first.sql"), nil, 0o644))
+		}
+
+		db := dbmate.New(nil)
+		db.Log = &bytes.Buffer{}
+		db.MigrationsDir = []string{dir, otherDir}
+
+		err := db.NewMigration("second")
+		require.ErrorIs(t, err, dbmate.ErrMigrationAlreadyExist)
+
+		files, err := os.ReadDir(dir)
+		require.NoError(t, err)
+		require.Empty(t, files)
+	})
+
+	t.Run("other files and missing directories are ignored", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "migrations")
+		otherDir := t.TempDir()
+		for _, version := range usedVersions() {
+			require.NoError(t, os.WriteFile(filepath.Join(otherDir, version+"_notes.txt"), nil, 0o644))
+			require.NoError(t, os.Mkdir(filepath.Join(otherDir, version+"_old.sql"), 0o755))
+		}
+		require.NoError(t, os.WriteFile(filepath.Join(otherDir, "20151129054053_older.sql"), nil, 0o644))
+
+		db := dbmate.New(nil)
+		db.Log = &bytes.Buffer{}
+		db.MigrationsDir = []string{dir, otherDir, filepath.Join(otherDir, "missing")}
+
+		require.NoError(t, db.NewMigration("second"))
+
+		files, err := os.ReadDir(dir)
+		require.NoError(t, err)
+		require.Len(t, files, 1)
+		require.Regexp(t, `^\d{14}_second\.sql$`, files[0].Name())
+	})
+}
+
 func TestFindMigrationsAbsolute(t *testing.T) {
 	t.Run("relative path", func(t *testing.T) {
 		db := newTestDB(t, sqliteTestURL(t))

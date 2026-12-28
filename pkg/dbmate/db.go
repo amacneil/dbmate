@@ -318,6 +318,26 @@ func (db *DB) NewMigration(name string) error {
 		return err
 	}
 
+	// migrations are identified by their version, so do not create a second
+	// file with the same timestamp (e.g. two migrations created within the same
+	// second), which would then be rejected as a duplicate version
+	for _, dir := range db.MigrationsDir {
+		files, err := os.ReadDir(dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return err
+		}
+
+		for _, file := range files {
+			matches := migrationFileRegexp.FindStringSubmatch(file.Name())
+			if !file.IsDir() && len(matches) >= 2 && matches[1] == timestamp {
+				return fmt.Errorf("%w: migration version `%s` is already used by `%s`",
+					ErrMigrationAlreadyExist, timestamp, filepath.Join(dir, file.Name()))
+			}
+		}
+	}
+
 	// check file does not already exist
 	path := filepath.Join(db.MigrationsDir[0], name)
 	fmt.Fprintf(db.Log, "Creating migration: %s\n", path)
