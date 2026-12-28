@@ -85,14 +85,31 @@ drop table users;
 	})
 
 	t.Run("require up before down", func(t *testing.T) {
-		migration := `-- migrate:down
-drop table users;
--- migrate:up
-create table users (id serial, name text);
-`
+		cases := []struct {
+			name      string
+			migration string
+		}{
+			{"SQL in down block", "-- migrate:down\ndrop table users;\n-- migrate:up\ncreate table users (id serial);\n"},
+			{"empty down block", "-- migrate:down\n-- migrate:up\n"},
+			{"comments and blank lines", "-- migrate:down\n-- nothing to undo\n\n-- migrate:up\n"},
+			{"leading comments and whitespace", "\n-- create users\n\n-- migrate:down\n-- migrate:up\n"},
+			{"another down after up", "-- migrate:down\n-- migrate:up\n-- migrate:down\n"},
+			{"down with options", "-- migrate:down transaction:false\n-- migrate:up\n"},
+			{"no space after dashes", "--migrate:down\n--migrate:up\n"},
+			{"UTF-8 byte order mark", "\ufeff-- migrate:down\ndrop table users;\n-- migrate:up\n"},
+		}
 
-		_, err := parseMigrationContents(migration)
-		require.Error(t, err, "dbmate requires '-- migrate:up' to appear before '-- migrate:down'")
+		for _, c := range cases {
+			t.Run(c.name, func(t *testing.T) {
+				_, err := parseMigrationContents(c.migration)
+				require.ErrorIs(t, err, ErrParseWrongOrder)
+			})
+		}
+	})
+
+	t.Run("reject statements before a misplaced down block", func(t *testing.T) {
+		_, err := parseMigrationContents("select 1;\n-- migrate:down\ndrop table users;\n-- migrate:up\n")
+		require.ErrorIs(t, err, ErrParseUnexpectedStmt)
 	})
 
 	t.Run("support disabling transactions", func(t *testing.T) {
@@ -171,7 +188,7 @@ ADD COLUMN status status_type DEFAULT 'active';
 `
 
 		_, err := parseMigrationContents(migration)
-		require.Error(t, err, "dbmate requires each migration to define an up block with '-- migrate:up'")
+		require.ErrorIs(t, err, ErrParseMissingUp)
 	})
 
 	t.Run("require an up block", func(t *testing.T) {
@@ -180,7 +197,7 @@ drop table users;
 `
 
 		_, err := parseMigrationContents(migration)
-		require.Error(t, err, "dbmate requires each migration to define an up block with '-- migrate:up'")
+		require.ErrorIs(t, err, ErrParseMissingUp)
 	})
 
 	t.Run("require a down block", func(t *testing.T) {
@@ -189,7 +206,7 @@ create table users (id serial, name text);
 `
 
 		_, err := parseMigrationContents(migration)
-		require.Error(t, err, "dbmate requires each migration to define a down block with '-- migrate:down'")
+		require.ErrorIs(t, err, ErrParseMissingDown)
 	})
 
 	t.Run("allow leading comments and whitespace preceding the migrate blocks", func(t *testing.T) {
@@ -230,7 +247,7 @@ DROP COLUMN status;
 `
 
 		_, err := parseMigrationContents(migration)
-		require.Error(t, err, "dbmate does not support statements preceding the '-- migrate:up' block")
+		require.ErrorIs(t, err, ErrParseUnexpectedStmt)
 	})
 
 	t.Run("ensure Windows CR/LF line endings in migration files are parsed correctly", func(t *testing.T) {
@@ -277,7 +294,7 @@ drop table statuses;
 `
 
 		_, err := parseMigrationContents(migration)
-		require.Error(t, err, "dbmate requires each migration to define a down block with '-- migrate:down'")
+		require.ErrorIs(t, err, ErrParseMissingDown)
 	})
 
 	t.Run("reject multiple down annotations in a single section", func(t *testing.T) {

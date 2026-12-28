@@ -88,7 +88,7 @@ var (
 
 func parseMigrationContents(contents string) ([]*ParsedMigration, error) {
 	// some editors start UTF-8 files with a byte order mark, which would hide
-	// the first "-- migrate:up" from the regular expressions
+	// the first migration directive from the regular expressions
 	contents = strings.TrimPrefix(contents, "\ufeff")
 
 	sectionSubstrings, err := getMigrationSectionSubstrings(contents)
@@ -189,16 +189,16 @@ func parseMigrationOptions(section string) ParsedMigrationOptions {
 //
 // statementsPrecedeMigrateBlocks(`-- migrate:up
 // create table users (id serial);
-// `, 0, -1)
+// `, 0)
 //
 // This will return true:
 //
 // statementsPrecedeMigrateBlocks(`create type status_type as enum('active', 'inactive');
 // -- migrate:up
 // create table users (id serial, status status_type);
-// `, 54, -1)
-func statementsPrecedeMigrateBlocks(contents string, upDirectiveStart int) bool {
-	lines := strings.Split(contents[0:upDirectiveStart], "\n")
+// `, 55)
+func statementsPrecedeMigrateBlocks(contents string, firstBlockStart int) bool {
+	lines := strings.Split(contents[:firstBlockStart], "\n")
 
 	for _, line := range lines {
 		if isEmptyLine(line) || isCommentLine(line) {
@@ -237,8 +237,17 @@ func getMigrationSectionSubstrings(contents string) ([]string, error) {
 		return nil, ErrParseMissingUp
 	}
 
-	if statementsPrecedeMigrateBlocks(contents, allUpDirectives[0][0]) {
+	// Check for a misplaced down block before slicing sections at each up directive.
+	firstUpStart := allUpDirectives[0][0]
+	firstBlockStart := firstUpStart
+	if downStart, ok := getMatchPosition(contents[:firstUpStart], downRegExp); ok {
+		firstBlockStart = downStart
+	}
+	if statementsPrecedeMigrateBlocks(contents, firstBlockStart) {
 		return nil, ErrParseUnexpectedStmt
+	}
+	if firstBlockStart < firstUpStart {
+		return nil, ErrParseWrongOrder
 	}
 
 	var sectionBeginEndIndices [][]int
