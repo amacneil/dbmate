@@ -318,6 +318,34 @@ func TestLoadSchema(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// psql meta-command stripping is a PostgreSQL concern: loading a schema
+// into another database must not remove lines that merely start with a
+// backslash, such as a line inside a multi-line string literal.
+func TestLoadSchemaPreservesBackslashLinesForSQLite(t *testing.T) {
+	dir := t.TempDir()
+	db := newTestDB(t, dbtest.MustParseURL(t, "sqlite:"+filepath.Join(dir, "test.sqlite3")))
+	db.SchemaFile = filepath.Join(dir, "schema.sql")
+
+	schema := "CREATE TABLE notes (body text);\n" +
+		"INSERT INTO notes (body) VALUES ('first\n" +
+		"\\restrict not-a-psql-command\n" +
+		"last');\n"
+	require.NoError(t, os.WriteFile(db.SchemaFile, []byte(schema), 0o644))
+
+	require.NoError(t, db.LoadSchema())
+
+	drv, err := db.Driver()
+	require.NoError(t, err)
+	sqlDB, err := drv.Open()
+	require.NoError(t, err)
+	defer dbutil.MustClose(sqlDB)
+
+	var body string
+	err = sqlDB.QueryRow("select body from notes").Scan(&body)
+	require.NoError(t, err)
+	require.Equal(t, "first\n\\restrict not-a-psql-command\nlast", body)
+}
+
 func checkWaitCalled(t *testing.T, db *dbmate.DB, command func() error) {
 	oldDatabaseURL := db.DatabaseURL
 	db.DatabaseURL = sqliteBrokenTestURL(t)

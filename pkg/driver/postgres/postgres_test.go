@@ -1287,3 +1287,14 @@ func TestPostgresSetMigrationContext_Integration(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, initialAppName, restoredAppName)
 }
+
+func TestPreprocessSchemaForLoad(t *testing.T) {
+	drv := &Driver{}
+	schema := "\\restrict dbmate\n" +
+		"CREATE TABLE users (id int);\n" +
+		"\\unrestrict dbmate\n"
+
+	processed, err := drv.PreprocessSchemaForLoad([]byte(schema))
+	require.NoError(t, err)
+	require.Equal(t, "CREATE TABLE users (id int);\n", string(processed))
+}
