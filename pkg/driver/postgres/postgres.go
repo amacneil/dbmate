@@ -320,6 +320,13 @@ func (drv *Driver) DumpSchema(db *sql.DB, extraArgs ...string) ([]byte, error) {
 	return dbutil.TrimLeadingSQLComments(schema)
 }
 
+// PreprocessSchemaForLoad strips psql meta-commands (e.g. \restrict and
+// \unrestrict, added by pg_dump) that cannot be executed directly against
+// the database server.
+func (drv *Driver) PreprocessSchemaForLoad(schema []byte) ([]byte, error) {
+	return dbutil.StripPsqlMetaCommands(schema)
+}
+
 // DatabaseExists determines whether the database exists
 func (drv *Driver) DatabaseExists() (bool, error) {
 	name := dbutil.DatabaseName(drv.databaseURL)

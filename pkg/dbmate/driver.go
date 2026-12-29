@@ -47,6 +47,14 @@ type DriverMigrationContext interface {
 	SetMigrationContext(dbutil.Transaction, string) error
 }
 
+// DriverSchemaPreprocessor is implemented by drivers that need to transform
+// a schema file before LoadSchema executes it, such as the PostgreSQL driver
+// removing psql meta-commands from pg_dump output. Drivers that do not
+// implement it have their schema files executed exactly as written.
+type DriverSchemaPreprocessor interface {
+	PreprocessSchemaForLoad(schema []byte) ([]byte, error)
+}
+
 // DriverConfig holds configuration passed to driver constructors
 type DriverConfig struct {
 	DatabaseURL           *url.URL
