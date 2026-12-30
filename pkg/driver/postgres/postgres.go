@@ -192,7 +192,8 @@ func connectionArgsForDump(conn *url.URL, userArgs ...string) []string {
 	schemas := strings.Split(query.Get("search_path"), ",")
 	query.Del("search_path")
 	query.Del("binary_parameters")
-	u.RawQuery = query.Encode()
+	// Encode() writes a space as "+", which libpq does not decode
+	u.RawQuery = strings.ReplaceAll(query.Encode(), "+", "%20")
 
 	out := []string{}
 	for _, schema := range schemas {
