@@ -344,6 +344,10 @@ func TestConnectionArgsForDump(t *testing.T) {
 		{"postgres:///foo?search_path=foo", []string{"--schema", "foo", defaultConnString()}},
 		// support multiple schemas
 		{"postgres:///foo?search_path=foo,public", []string{"--schema", "foo", "--schema", "public", defaultConnString()}},
+		// libpq does not decode "+" as a space
+		{"postgres://localhost/foo?options=-c%20lock_timeout%3D5s", []string{"postgres://localhost:5432/foo?options=-c%20lock_timeout%3D5s"}},
+		{"postgres://localhost/foo?options=-c+lock_timeout%3D5s", []string{"postgres://localhost:5432/foo?options=-c%20lock_timeout%3D5s"}},
+		{"postgres://localhost/foo?application_name=a%2Bb", []string{"postgres://localhost:5432/foo?application_name=a%2Bb"}},
 	}
 
 	for _, c := range cases {
@@ -464,6 +468,24 @@ func TestPostgresDumpSchema(t *testing.T) {
 		require.Nil(t, schema)
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "database \"fakedb\" does not exist")
+	})
+
+	t.Run("connection parameter with a space", func(t *testing.T) {
+		drv := testPostgresDriver(t)
+		query := drv.databaseURL.Query()
+		query.Set("options", "-c lock_timeout=5s")
+		drv.databaseURL.RawQuery = query.Encode()
+
+		// prepare database
+		db := prepTestPostgresDB(t)
+		defer dbutil.MustClose(db)
+		err := drv.CreateMigrationsTable(db)
+		require.NoError(t, err)
+
+		// DumpSchema should return schema
+		schema, err := drv.DumpSchema(db)
+		require.NoError(t, err)
+		require.Contains(t, string(schema), "CREATE TABLE public.schema_migrations")
 	})
 
 	t.Run("custom migrations table with schema", func(t *testing.T) {
