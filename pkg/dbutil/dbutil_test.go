@@ -83,6 +83,34 @@ func TestTrimLeadingSQLCommentsWhitespace(t *testing.T) {
 	}
 }
 
+func TestTrimLeadingSQLCommentsMariaDBSandboxCommand(t *testing.T) {
+	tests := []struct {
+		version, sandbox string
+	}{
+		{"10.11.8", "/*!999999\\- enable the sandbox mode */"},
+		{"11.8.10", "/*M!999999\\- enable the sandbox mode */"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.version, func(t *testing.T) {
+			in := tt.sandbox + " \n" +
+				"-- MariaDB dump, client version " + tt.version + "\n" +
+				"--\n" +
+				"-- Host: localhost    Database: shop\n" +
+				"-- ------------------------------------------------------\n" +
+				"-- Server version\t11.8.10-MariaDB\n" +
+				"\n" +
+				"/*!40101 SET NAMES utf8mb4 */;\n" +
+				tt.sandbox + "\n"
+			// only the header is removed
+			want := "/*!40101 SET NAMES utf8mb4 */;\n" + tt.sandbox + "\n"
+
+			out, err := dbutil.TrimLeadingSQLComments([]byte(in))
+			require.NoError(t, err)
+			require.Equal(t, want, string(out))
+		})
+	}
+}
+
 func TestTrimLeadingSQLCommentsShortLineAtEOF(t *testing.T) {
 	// >4KB of leading comments forces bufio.Scanner to slide its buffer,
 	// leaving stale bytes just past the final token; a one-byte last line

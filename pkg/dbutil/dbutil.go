@@ -87,7 +87,10 @@ func TrimLeadingSQLComments(data []byte) ([]byte, error) {
 		// trim trailing whitespace
 		line = bytes.TrimRightFunc(line, unicode.IsSpace)
 
-		if preamble && (len(line) == 0 || bytes.HasPrefix(line, []byte("--"))) {
+		// mariadb-dump writes "/*M!999999\- enable the sandbox mode */" above its header
+		// comments ("/*!999999\-" in some versions)
+		if preamble && (len(line) == 0 || bytes.HasPrefix(line, []byte("--")) ||
+			bytes.HasSuffix(line, []byte("999999\\- enable the sandbox mode */"))) {
 			// header section, skip this line in output buffer
 			continue
 		}
