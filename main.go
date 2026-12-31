@@ -395,7 +395,36 @@ func getDatabaseURL(c *cli.Context) (u *url.URL, err error) {
 		value = os.Getenv(env)
 	}
 
-	return url.Parse(value)
+	u, err = url.Parse(value)
+	if err != nil {
+		return nil, redactParseError(value, err)
+	}
+
+	return u, nil
+}
+
+// redactParseError returns an error for a database url that url.Parse rejected with
+// err, without any part of the password. The error from url.Parse quotes pieces of the
+// url, and an unencoded "/", "?" or "#" in the password makes it take the start of the
+// password for the port, and cut the url before the "@".
+func redactParseError(value string, err error) error {
+	start := strings.Index(value, "://") + len("://")
+	end := strings.LastIndex(value, "@")
+	if start < len("://") || end < start {
+		return err
+	}
+	colon := strings.Index(value[start:end], ":")
+	if colon < 0 {
+		return err
+	}
+
+	// if the url is still invalid without the password, describe that problem
+	redacted := value[:start+colon+1] + "********" + value[end:]
+	if _, err := url.Parse(redacted); err != nil {
+		return err
+	}
+
+	return errors.New("unable to parse database url, special characters in the username, password or options must be URL encoded")
 }
 
 // redactLogString attempts to redact passwords from errors
