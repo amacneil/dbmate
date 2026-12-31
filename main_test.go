@@ -43,6 +43,54 @@ func TestGetDatabaseUrl(t *testing.T) {
 	require.Equal(t, "foo://example.org/three", u.String())
 }
 
+func TestGetDatabaseUrlRedactsPassword(t *testing.T) {
+	notEncoded := "unable to parse database url, special characters in the username, password or options must be URL encoded"
+
+	examples := []struct {
+		url      string
+		expected string
+	}{
+		// special characters in the password
+		{"postgres://user:abc?def@host:5432/db", notEncoded},
+		{"postgres://user:abc#def@host:5432/db", notEncoded},
+		{"postgres://user:abc/def@host:5432/db", notEncoded},
+		{"postgres://user:abc def@host:5432/db", notEncoded},
+		{"postgres://user:abc%xyz@host:5432/db?sslmode=disable", notEncoded},
+		{"postgres://:abc^def@host:5432/db", notEncoded},
+		{`postgres://user:oRAND44@W)£+$\$r{5F?#x:$A\y^9\;&pzIS1&b_k@1.1.1.1:5432/db`, notEncoded},
+		// a problem elsewhere is still described
+		{"postgres://user:abcdef@host:54x2/db",
+			`parse "postgres://user:********@host:54x2/db": invalid port ":54x2" after host`},
+		{"postgres://user:abc?def@host:54x2/db",
+			`parse "postgres://user:********@host:54x2/db": invalid port ":54x2" after host`},
+		{"postgres://us er:abcdef@host:5432/db",
+			`parse "postgres://us er:********@host:5432/db": net/url: invalid userinfo`},
+		{"postgres://user:abcdef@host:5432/db\n",
+			`parse "postgres://user:********@host:5432/db\n": net/url: invalid control character in URL`},
+		// no password
+		{"postgres://host:54x2/db",
+			`parse "postgres://host:54x2/db": invalid port ":54x2" after host`},
+		{"postgres://us er@host:5432/db",
+			`parse "postgres://us er@host:5432/db": net/url: invalid userinfo`},
+		{"://host/db", `parse "://host/db": missing protocol scheme`},
+	}
+
+	app := NewApp()
+	flagset := flag.NewFlagSet(app.Name, flag.ContinueOnError)
+	for _, f := range app.Flags {
+		require.NoError(t, f.Apply(flagset))
+	}
+	ctx := cli.NewContext(app, flagset, nil)
+
+	for _, ex := range examples {
+		t.Run(ex.url, func(t *testing.T) {
+			require.NoError(t, ctx.Set("url", ex.url))
+			_, err := getDatabaseURL(ctx)
+			require.EqualError(t, err, ex.expected)
+		})
+	}
+}
+
 func TestConfigureDumpIncludePrivileges(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://localhost/example")
 	t.Setenv("DBMATE_DUMP_INCLUDE_PRIVILEGES", "")
