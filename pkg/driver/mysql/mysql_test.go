@@ -503,3 +503,12 @@ func TestMySQLQuotedMigrationsTableName(t *testing.T) {
 		require.Equal(t, "`fooMigrations`", name)
 	})
 }
+
+func TestMySQLQuoteIdentifier(t *testing.T) {
+	drv := &Driver{}
+
+	require.Equal(t, "`foo`", drv.quoteIdentifier("foo"))
+	require.Equal(t, "`foo``bar`", drv.quoteIdentifier("foo`bar"))
+	require.Equal(t, "```foo`", drv.quoteIdentifier("`foo"))
+	require.Equal(t, "`foo\\bar`", drv.quoteIdentifier("foo\\bar"))
+}
