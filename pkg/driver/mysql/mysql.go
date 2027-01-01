@@ -129,7 +129,7 @@ func (drv *Driver) openRootDB() (*sql.DB, error) {
 }
 
 func (drv *Driver) quoteIdentifier(str string) string {
-	str = strings.ReplaceAll(str, "`", "\\`")
+	str = strings.ReplaceAll(str, "`", "``")
 
 	return fmt.Sprintf("`%s`", str)
 }
